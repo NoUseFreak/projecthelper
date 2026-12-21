@@ -2,8 +2,15 @@ package command
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 )
+
+func TestCloneRejectsOversizeURL(t *testing.T) {
+	if _, err := cloneRepo(strings.Repeat("a", maxCloneURLBytes+1)); err == nil {
+		t.Fatal("cloneRepo accepted an oversized URL")
+	}
+}
 
 func Test_makeURL(t *testing.T) {
 	tests := []struct {

@@ -27,7 +27,8 @@ func getUpdateCmd() *cobra.Command {
 
 			cmds := []string{}
 			for _, repoPath := range repoPaths {
-				cmds = append(cmds, fmt.Sprintf("(echo \"\\033[0;32m*\\033[0m Updating %s\" && git -C %s fetch -q)", repoPath, repoPath))
+				path := shellArg(repoPath)
+				cmds = append(cmds, fmt.Sprintf("(printf '\\033[0;32m*\\033[0m Updating %%s\\n' %s && git -C %s fetch -q)", path, path))
 			}
 
 			fmt.Fprint(CmdOutput, strings.Join(cmds, " ; "))

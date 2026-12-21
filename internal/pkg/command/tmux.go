@@ -36,7 +36,7 @@ func getTmuxCmd() *cobra.Command {
 
 			if !isRunning {
 				logrus.Infof("Starting tmux with new session '%s' %s", name, path)
-				fmt.Fprintf(CmdOutput, "tmux new-session -s %s -c %s; ", name, path)
+				fmt.Fprintf(CmdOutput, "tmux new-session -s %s -c %s; ", shellArg(name), shellArg(path))
 				os.Exit(0)
 			}
 
@@ -44,14 +44,14 @@ func getTmuxCmd() *cobra.Command {
 
 			if !hasSession {
 				logrus.Infof("Create new session '%s' %s", name, path)
-				fmt.Fprintf(CmdOutput, "tmux new-session -ds %s -c %s; ", name, path)
+				fmt.Fprintf(CmdOutput, "tmux new-session -ds %s -c %s; ", shellArg(name), shellArg(path))
 			}
 
 			logrus.Infof("Switch to session '%s' %s", name, path)
 			if os.Getenv("TMUX") != "" {
-				fmt.Fprintf(CmdOutput, "tmux switch-client -t %s; ", name)
+				fmt.Fprintf(CmdOutput, "tmux switch-client -t %s; ", shellArg(name))
 			} else {
-				fmt.Fprintf(CmdOutput, "tmux attach-session -t %s; ", name)
+				fmt.Fprintf(CmdOutput, "tmux attach-session -t %s; ", shellArg(name))
 			}
 		},
 	}

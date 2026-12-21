@@ -15,11 +15,17 @@ func getInstallCmd() *cobra.Command {
 		Use:   "install",
 		Short: fmt.Sprintf("Install the %s command", cmdName),
 		Run: func(cmd *cobra.Command, args []string) {
-			exec, _ := os.Executable()
-			script := fmt.Sprintf("%s () { eval $(%s $@) }", cmdName, exec)
-			installScript(script, os.Getenv("SHELL"))
+			exec, err := os.Executable()
+			if err != nil {
+				logrus.Fatal(err)
+			}
+			installScript(wrapperScript(exec), os.Getenv("SHELL"))
 		},
 	}
+}
+
+func wrapperScript(executable string) string {
+	return fmt.Sprintf(`%s () { local script; script=$(PROJECTHELPER_SHELL=1 %s "$@") && eval "$script"; }`, cmdName, shellArg(executable))
 }
 
 func installScript(script string, shell string) {
@@ -33,6 +39,7 @@ func installScript(script string, shell string) {
 		logrus.Errorf("Shell '%s' not supported", shell)
 		logrus.Info("Add the following to your shell config file:")
 		logrus.Info(script)
+		return
 	}
 
 	found, err := upsertScript(shellFile, script)
@@ -49,19 +56,25 @@ func installScript(script string, shell string) {
 
 func upsertScript(shellFile, scriptLine string) (found bool, err error) {
 	file, err := os.ReadFile(shellFile)
-	if err != nil {
-		logrus.Fatal(err)
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
 	}
 	lines := strings.Split(string(file), "\n")
 	for i, line := range lines {
-		if strings.Contains(line, cmdName) {
+		// Match only the single-line function emitted by this or older installers.
+		if strings.HasPrefix(line, cmdName+" () { eval $(") && strings.HasSuffix(line, " $@) }") ||
+			strings.HasPrefix(line, cmdName+" () { local script; script=$(PROJECTHELPER_SHELL=1 ") && strings.HasSuffix(line, ` "$@") && eval "$script"; }`) {
 			lines[i] = scriptLine
 			found = true
 		}
 	}
 	if !found {
-		lines = append(lines, scriptLine)
+		content := strings.TrimSuffix(string(file), "\n")
+		if content != "" {
+			content += "\n"
+		}
+		return false, os.WriteFile(shellFile, []byte(content+scriptLine+"\n"), 0600)
 	}
 
-	return found, os.WriteFile(shellFile, []byte(strings.Join(lines, "\n")), 0644)
+	return found, os.WriteFile(shellFile, []byte(strings.Join(lines, "\n")), 0600)
 }

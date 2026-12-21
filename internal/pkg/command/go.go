@@ -22,7 +22,7 @@ func getGoCmd() *cobra.Command {
 			switch err {
 			case nil:
 				logrus.Infof("Jumping to %s", path)
-				fmt.Fprintf(CmdOutput, "cd %s\n", path)
+				fmt.Fprintf(CmdOutput, "cd -- %s\n", shellArg(path))
 			case fuzzyfinder.ErrAbort:
 				logrus.Fatal("aborted")
 			default:
