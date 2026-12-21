@@ -3,6 +3,8 @@ package repo
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -29,15 +31,21 @@ func extraDirs() []string {
 	return paths
 }
 
-func GetRepoPathsChan(basedir string, includeExtras bool) <-chan string {
+func GetRepoPathsChan(basedir string, includeExtras bool, skipDirNames ...string) <-chan string {
 	basedir = ExpandPath(basedir)
 	out := make(chan string)
 	go func() {
 		defer close(out)
 		if includeExtras {
 			for _, p := range extraDirs() {
-				out <- p
+				if !hasSkippedDir(p, skipDirNames) {
+					out <- p
+				}
 			}
+		}
+
+		if hasSkippedDir(basedir, skipDirNames) {
+			return
 		}
 
 		entries, err := os.ReadDir(basedir)
@@ -54,7 +62,7 @@ func GetRepoPathsChan(basedir string, includeExtras bool) <-chan string {
 				return
 			}
 			child := fmt.Sprintf("%s/%s", basedir, entry.Name())
-			if inExcludeList(child) {
+			if slices.Contains(skipDirNames, entry.Name()) || inExcludeList(child) {
 				continue
 			}
 			subdirs = append(subdirs, child)
@@ -65,7 +73,7 @@ func GetRepoPathsChan(basedir string, includeExtras bool) <-chan string {
 			wg.Add(1)
 			go func(dir string) {
 				defer wg.Done()
-				for p := range GetRepoPathsChan(dir, false) {
+				for p := range GetRepoPathsChan(dir, false, skipDirNames...) {
 					out <- p
 				}
 			}(child)
@@ -74,6 +82,18 @@ func GetRepoPathsChan(basedir string, includeExtras bool) <-chan string {
 	}()
 
 	return out
+}
+
+func hasSkippedDir(path string, skipDirNames []string) bool {
+	if len(skipDirNames) == 0 {
+		return false
+	}
+	for _, part := range strings.Split(filepath.ToSlash(filepath.Clean(path)), "/") {
+		if slices.Contains(skipDirNames, part) {
+			return true
+		}
+	}
+	return false
 }
 
 func inExcludeList(name string) bool {
@@ -86,17 +106,17 @@ func inExcludeList(name string) bool {
 	return false
 }
 
-func GetRepoPathsAsync(baseDir string, result *[]string) error {
-	ch := GetRepoPathsChan(baseDir, true)
+func GetRepoPathsAsync(baseDir string, result *[]string, skipDirNames ...string) error {
+	ch := GetRepoPathsChan(baseDir, true, skipDirNames...)
 	for p := range ch {
 		*result = append(*result, p)
 	}
 	return nil
 }
 
-func GetRepoPaths(baseDir string) ([]string, error) {
+func GetRepoPaths(baseDir string, skipDirNames ...string) ([]string, error) {
 	result := []string{}
-	err := GetRepoPathsAsync(baseDir, &result)
+	err := GetRepoPathsAsync(baseDir, &result, skipDirNames...)
 
 	return result, err
 }
