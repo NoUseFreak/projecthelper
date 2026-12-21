@@ -55,7 +55,7 @@ ph [search]
 # Run a `git fetch` on all repos
 ph update
 
-# Show commits made to any repository in the last 2 days
+# Show commits from the last 2 days, skipping repos under .worktrees directories
 ph wdid 2 days
 ```
 

@@ -38,7 +38,7 @@ func getWDIDCmd() *cobra.Command {
 
 			window := fmt.Sprintf("%s %s ago", amount, unit)
 
-			repoPaths, err := repo.GetRepoPaths(config.GetBaseDir())
+			repoPaths, err := repo.GetRepoPaths(config.GetBaseDir(), ".worktrees")
 			if err != nil {
 				logrus.Fatal(err)
 			}
