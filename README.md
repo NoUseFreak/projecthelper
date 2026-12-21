@@ -33,6 +33,17 @@ go install github.com/nousefreak/projecthelper@latest
 projecthelper install
 ```
 
+After upgrading, regenerate any `ph` shell function installed by an older
+version. If you manage the function yourself, update it to:
+
+```bash
+ph() {
+    local script
+    script=$(PROJECTHELPER_SHELL=1 projecthelper "$@") && eval "$script"
+}
+```
+
+Call `projecthelper list_fzf` directly if you need to pipe its raw output.
 
 ## Commands
 

@@ -3,7 +3,6 @@ package command
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/nousefreak/projecthelper/internal/pkg/org"
@@ -90,8 +89,6 @@ The credentials are read from the environment variables:
 					} else {
 						logrus.Warn(err)
 					}
-				} else {
-					fmt.Fprint(os.Stdout, " ; ")
 				}
 			}
 		},

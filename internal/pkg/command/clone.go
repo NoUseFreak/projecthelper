@@ -28,7 +28,7 @@ func getCloneCmd() *cobra.Command {
 				logrus.Fatal(err)
 			}
 
-			fmt.Fprintf(CmdOutput, "cd %s \n", dir)
+			fmt.Fprintf(CmdOutput, "cd -- %s\n", shellArg(dir))
 		},
 	}
 
@@ -39,7 +39,14 @@ func getCloneCmd() *cobra.Command {
 
 var ErrDirectoryAlreadyExists = fmt.Errorf("Directory already exists")
 
+// Bound the input passed to the Git URL parser, which has a known
+// inefficient regular expression and no patched release.
+const maxCloneURLBytes = 8192
+
 func cloneRepo(repo string) (string, error) {
+	if len(repo) > maxCloneURLBytes {
+		return "", fmt.Errorf("repository URL exceeds %d bytes", maxCloneURLBytes)
+	}
 	baseDir := config.GetBaseDir()
 	repoURL, err := giturls.Parse(repo)
 	if err != nil {
@@ -62,7 +69,7 @@ func cloneRepo(repo string) (string, error) {
 		}
 	}
 
-	fmt.Fprintf(CmdOutput, "(echo \"\\033[0;32m*\\033[0m Cloning %s into %s\" && git clone -q %s %s); \n", gitURL, targetDir, gitURL, targetDir)
+	fmt.Fprintf(CmdOutput, "(printf '\\033[0;32m*\\033[0m Cloning into %%s\\n' %s && git clone -q -- %s %s);\n", shellArg(targetDir), shellArg(gitURL), shellArg(targetDir))
 
 	return targetDir, nil
 }
