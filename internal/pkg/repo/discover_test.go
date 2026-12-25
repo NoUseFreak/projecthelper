@@ -89,6 +89,12 @@ func TestGetRepoPathsPruning(t *testing.T) {
 		filepath.Join(excluded, "project", ".git"),
 		filepath.Join(inWorktree, ".git"),
 	)
+	for _, name := range dependencyDirs {
+		mkdirs(t,
+			filepath.Join(base, "owner", name, "package", ".git"),
+			filepath.Join(worktree, name, "package", ".git"),
+		)
+	}
 	// A worktree has a .git file: it is not listed itself, but is descended into.
 	if err := os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: x\n"), 0644); err != nil {
 		t.Fatal(err)
