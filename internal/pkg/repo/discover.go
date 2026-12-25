@@ -34,6 +34,16 @@ func extraDirs() []string {
 // goroutine blocked in a read holds an OS thread, so this also bounds threads.
 const maxConcurrentReads = 6
 
+// dependencyDirs are never descended into: they hold downloaded dependencies, often
+// in a huge number of directories. A basedir or extraDirs entry inside one still works.
+var dependencyDirs = []string{
+	"node_modules", "bower_components", // JavaScript
+	"vendor",        // Go, PHP, Ruby
+	".venv", "venv", // Python
+	".terraform", ".terragrunt-cache",
+	"Pods", "Carthage", // Apple platforms
+}
+
 // GetRepoPathsChan streams the repositories below basedir. The channel is closed
 // when the scan completes or ctx is cancelled. Callers that stop receiving early
 // must cancel ctx to stop the scan.
@@ -149,7 +159,7 @@ func (s scanner) inspect(dir string) dirResult {
 			return dirResult{path: dir, isRepo: true}
 		}
 		child := dir + "/" + entry.Name()
-		if slices.Contains(s.skipDirNames, entry.Name()) || slices.Contains(s.excludeDirs, child) {
+		if slices.Contains(dependencyDirs, entry.Name()) || slices.Contains(s.skipDirNames, entry.Name()) || slices.Contains(s.excludeDirs, child) {
 			continue
 		}
 		subdirs = append(subdirs, child)

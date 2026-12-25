@@ -86,6 +86,7 @@ extraDirs:
   - $HOME/.config/nvim
 
 # Exclude directories you don't want to include in the fuzzyfinder
+# (dependency directories such as node_modules, vendor, .venv and .terraform are always skipped)
 excludeDirs:
   - $HOME/src/gitlab.com/oldstuff
 
