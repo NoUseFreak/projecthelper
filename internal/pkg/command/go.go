@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -38,14 +39,19 @@ func findPath(query string) (string, error) {
 	if baseDir == "" {
 		logrus.Fatal("Basedir not set. Run `ph setup` to set it.")
 	}
+	// Stop scanning once a project is picked or the finder is closed.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	var mut sync.RWMutex
 	paths := []string{}
-	go func(paths *[]string) {
-		err := repo.GetRepoPathsAsync(baseDir, paths)
-		if err != nil {
-			logrus.Fatal(fmt.Errorf("failed to get repo paths: %w", err))
+	go func() {
+		for path := range repo.GetRepoPathsChan(ctx, baseDir, true) {
+			mut.Lock()
+			paths = append(paths, path)
+			mut.Unlock()
 		}
-	}(&paths)
+	}()
 
 	idx, err := fuzzyfinder.Find(
 		&paths,
@@ -59,5 +65,7 @@ func findPath(query string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	mut.RLock()
+	defer mut.RUnlock()
 	return paths[idx], nil
 }
