@@ -1,12 +1,11 @@
 package repo
 
 import (
-	"fmt"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/spf13/viper"
 )
@@ -31,15 +30,27 @@ func extraDirs() []string {
 	return paths
 }
 
-func GetRepoPathsChan(basedir string, includeExtras bool, skipDirNames ...string) <-chan string {
+// maxConcurrentReads bounds the directory reads one scan has in flight. A
+// goroutine blocked in a read holds an OS thread, so this also bounds threads.
+const maxConcurrentReads = 6
+
+// GetRepoPathsChan streams the repositories below basedir. The channel is closed
+// when the scan completes or ctx is cancelled. Callers that stop receiving early
+// must cancel ctx to stop the scan.
+func GetRepoPathsChan(ctx context.Context, basedir string, includeExtras bool, skipDirNames ...string) <-chan string {
 	basedir = ExpandPath(basedir)
 	out := make(chan string)
 	go func() {
 		defer close(out)
 		if includeExtras {
 			for _, p := range extraDirs() {
-				if !hasSkippedDir(p, skipDirNames) {
-					out <- p
+				if hasSkippedDir(p, skipDirNames) {
+					continue
+				}
+				select {
+				case out <- p:
+				case <-ctx.Done():
+					return
 				}
 			}
 		}
@@ -48,40 +59,102 @@ func GetRepoPathsChan(basedir string, includeExtras bool, skipDirNames ...string
 			return
 		}
 
-		entries, err := os.ReadDir(basedir)
-		if err != nil {
-			return
+		s := scanner{
+			limit:        maxConcurrentReads,
+			readDir:      os.ReadDir,
+			excludeDirs:  excludeDirs(),
+			skipDirNames: skipDirNames,
 		}
-		subdirs := []string{}
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-			if entry.Name() == ".git" {
-				out <- basedir
-				return
-			}
-			child := fmt.Sprintf("%s/%s", basedir, entry.Name())
-			if slices.Contains(skipDirNames, entry.Name()) || inExcludeList(child) {
-				continue
-			}
-			subdirs = append(subdirs, child)
-		}
-
-		var wg sync.WaitGroup
-		for _, child := range subdirs {
-			wg.Add(1)
-			go func(dir string) {
-				defer wg.Done()
-				for p := range GetRepoPathsChan(dir, false, skipDirNames...) {
-					out <- p
-				}
-			}(child)
-		}
-		wg.Wait()
+		s.scan(ctx, basedir, out)
 	}()
 
 	return out
+}
+
+type scanner struct {
+	limit        int
+	readDir      func(string) ([]os.DirEntry, error)
+	excludeDirs  []string
+	skipDirNames []string
+}
+
+type dirResult struct {
+	path    string
+	isRepo  bool
+	subdirs []string
+}
+
+// scan walks root breadth-first. Workers only read directories; this goroutine
+// owns the queue and sends to out, so a slow consumer never blocks a worker.
+func (s scanner) scan(ctx context.Context, root string, out chan<- string) {
+	jobs := make(chan string)
+	defer close(jobs)
+	// Buffered for every worker, so none is left blocked after cancellation.
+	results := make(chan dirResult, s.limit)
+	for range s.limit {
+		go func() {
+			for dir := range jobs {
+				results <- s.inspect(dir)
+			}
+		}()
+	}
+
+	queue := []string{root}
+	var found []string
+	active := 0
+	for len(queue)+len(found)+active > 0 {
+		if ctx.Err() != nil {
+			return
+		}
+
+		// A nil channel disables its select case when there is nothing to send.
+		var jobsCh, outCh chan<- string
+		var nextDir, nextRepo string
+		if len(queue) > 0 {
+			jobsCh, nextDir = jobs, queue[0]
+		}
+		if len(found) > 0 {
+			outCh, nextRepo = out, found[0]
+		}
+
+		select {
+		case jobsCh <- nextDir:
+			queue = queue[1:]
+			active++
+		case r := <-results:
+			active--
+			if r.isRepo {
+				found = append(found, r.path)
+			}
+			queue = append(queue, r.subdirs...)
+		case outCh <- nextRepo:
+			found = found[1:]
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func (s scanner) inspect(dir string) dirResult {
+	entries, err := s.readDir(dir)
+	if err != nil {
+		return dirResult{path: dir}
+	}
+	var subdirs []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if entry.Name() == ".git" {
+			return dirResult{path: dir, isRepo: true}
+		}
+		child := dir + "/" + entry.Name()
+		if slices.Contains(s.skipDirNames, entry.Name()) || slices.Contains(s.excludeDirs, child) {
+			continue
+		}
+		subdirs = append(subdirs, child)
+	}
+	return dirResult{path: dir, subdirs: subdirs}
 }
 
 func hasSkippedDir(path string, skipDirNames []string) bool {
@@ -96,18 +169,16 @@ func hasSkippedDir(path string, skipDirNames []string) bool {
 	return false
 }
 
-func inExcludeList(name string) bool {
-	excludes := viper.GetStringSlice("excludeDirs")
-	for _, exclude := range excludes {
-		if name == ExpandPath(exclude) {
-			return true
-		}
+func excludeDirs() []string {
+	excludes := []string{}
+	for _, exclude := range viper.GetStringSlice("excludeDirs") {
+		excludes = append(excludes, ExpandPath(exclude))
 	}
-	return false
+	return excludes
 }
 
 func GetRepoPathsAsync(baseDir string, result *[]string, skipDirNames ...string) error {
-	ch := GetRepoPathsChan(baseDir, true, skipDirNames...)
+	ch := GetRepoPathsChan(context.Background(), baseDir, true, skipDirNames...)
 	for p := range ch {
 		*result = append(*result, p)
 	}
