@@ -28,7 +28,10 @@ func (BitbucketProvider) FromURL(url string, typeHint string) (OrgProvider, erro
 }
 
 func (b *BitbucketProvider) GetRepos() ([]*Repo, bool, error) {
-	client := bitbucket.NewBasicAuth(os.Getenv("BITBUCKET_USERNAME"), os.Getenv("BITBUCKET_PASSWORD"))
+	client, err := bitbucket.NewBasicAuth(os.Getenv("BITBUCKET_USERNAME"), os.Getenv("BITBUCKET_PASSWORD"))
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to create bitbucket client: %w", err)
+	}
 	repos, err := client.Repositories.ListForAccount(&bitbucket.RepositoriesOptions{
 		Owner: b.Org,
 	})

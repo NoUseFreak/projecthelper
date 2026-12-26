@@ -8,11 +8,11 @@ import (
 	"regexp"
 	"strings"
 
+	giturls "github.com/chainguard-dev/git-urls"
 	"github.com/nousefreak/projecthelper/internal/pkg/config"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	giturls "github.com/whilp/git-urls"
 )
 
 var cloneProtocol string
@@ -39,9 +39,10 @@ func getCloneCmd() *cobra.Command {
 
 var ErrDirectoryAlreadyExists = fmt.Errorf("Directory already exists")
 
-// Bound the input passed to the Git URL parser, which has a known
-// inefficient regular expression and no patched release.
-const maxCloneURLBytes = 8192
+// Bound the input passed to the Git URL parser. Beyond 2048 bytes its SCP parser
+// refuses the URL to avoid a slow regular expression, and Parse would then treat
+// it as a local path instead of returning an error.
+const maxCloneURLBytes = 2048
 
 func cloneRepo(repo string) (string, error) {
 	if len(repo) > maxCloneURLBytes {

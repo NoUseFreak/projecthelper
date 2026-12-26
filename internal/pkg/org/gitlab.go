@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/xanzy/go-gitlab"
+	gitlab "gitlab.com/gitlab-org/api/client-go/v2"
 )
 
 type GitlabProvider struct {
